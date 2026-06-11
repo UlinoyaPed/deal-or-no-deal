@@ -56,11 +56,11 @@ pub fn format_compact_money(cents: u64) -> String {
         return format_money(cents);
     }
 
-    if dollars >= 1_000_000 && dollars % 1_000_000 == 0 {
+    if dollars >= 1_000_000 && dollars.is_multiple_of(1_000_000) {
         return format!("${}M", dollars / 1_000_000);
     }
 
-    if dollars >= 1_000 && dollars % 1_000 == 0 {
+    if dollars >= 1_000 && dollars.is_multiple_of(1_000) {
         return format!("${}K", dollars / 1_000);
     }
 
@@ -84,7 +84,7 @@ fn format_with_commas(number: u64) -> String {
     let mut formatted = String::new();
 
     for (index, digit) in raw.chars().enumerate() {
-        if index > 0 && (raw.len() - index) % 3 == 0 {
+        if index > 0 && (raw.len() - index).is_multiple_of(3) {
             formatted.push(',');
         }
         formatted.push(digit);

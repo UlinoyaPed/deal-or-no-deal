@@ -26,6 +26,7 @@ const CASE_GAP_X: u16 = 1;
 const CASE_GAP_Y: u16 = 0;
 const FULL_LAYOUT_WIDTH: u16 = 112;
 
+#[derive(Default)]
 struct Ui {
     hitboxes: Vec<Hitbox>,
     last_size: Option<(u16, u16)>,
@@ -52,21 +53,6 @@ struct CachedCase {
     id: usize,
     amount_cents: u64,
     state: CaseState,
-}
-
-impl Default for Ui {
-    fn default() -> Self {
-        Self {
-            hitboxes: Vec::new(),
-            last_size: None,
-            header_lines: [None, None, None],
-            full_stats_lines: [None, None, None, None, None, None],
-            compact_stats_lines: [None, None],
-            footer_lines: [None, None, None],
-            board_title_line: None,
-            case_cache: Vec::new(),
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -1007,6 +993,7 @@ fn draw_text(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_line(
     stdout: &mut Stdout,
     x: u16,
@@ -1037,6 +1024,7 @@ fn draw_line(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_cached_line(
     stdout: &mut Stdout,
     x: u16,
