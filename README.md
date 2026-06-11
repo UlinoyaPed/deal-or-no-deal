@@ -110,6 +110,29 @@ src/
   ui.rs     终端界面、鼠标输入、键盘输入和绘制缓存
 ```
 
+## 自动发布
+
+仓库内置 GitHub Actions：
+
+- `.github/workflows/ci.yml`：在 PR、`main` 和 `master` 分支 push 时运行格式检查、Clippy 和测试。
+- `.github/workflows/release.yml`：推送 `v*` tag 时自动构建并发布 GitHub Release。
+
+发布一个新版本：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Release workflow 会先跑完整检查，然后构建这些平台的压缩包：
+
+| 平台 | 目标 |
+| --- | --- |
+| Linux x64 | `x86_64-unknown-linux-gnu` |
+| macOS Intel | `x86_64-apple-darwin` |
+| macOS Apple Silicon | `aarch64-apple-darwin` |
+| Windows x64 | `x86_64-pc-windows-msvc` |
+
 ## 开发命令
 
 ```bash
