@@ -88,6 +88,7 @@ enum Action {
     Case(usize),
     Deal,
     NoDeal,
+    RevealAll,
     Restart,
     Quit,
 }
@@ -522,7 +523,7 @@ impl Ui {
             stdout,
             2,
             y,
-            "鼠标点箱子/按钮 | 键盘: 数字+Enter 选箱, D/N 决策, R 重开, Q 退出",
+            "O=已开 U=未开后揭示 MY=你的箱子 | A 揭示全部, R 重开, Q 退出",
             terminal_width,
             Color::DarkGrey,
             Color::Reset,
@@ -583,8 +584,21 @@ impl Ui {
             }
             GamePhase::Finished { .. } => {
                 self.draw_finished_summary(stdout, game, 2, y + 1, terminal_width)?;
-                self.draw_button(stdout, 43, y + 1, "RESTART", Color::Blue, Action::Restart)?;
-                self.draw_button(stdout, 57, y + 1, "QUIT", Color::DarkGrey, Action::Quit)?;
+                if has_hidden_finished_cases(game) {
+                    self.draw_button(
+                        stdout,
+                        43,
+                        y + 1,
+                        "REVEAL ALL",
+                        Color::DarkMagenta,
+                        Action::RevealAll,
+                    )?;
+                    self.draw_button(stdout, 59, y + 1, "RESTART", Color::Blue, Action::Restart)?;
+                    self.draw_button(stdout, 73, y + 1, "QUIT", Color::DarkGrey, Action::Quit)?;
+                } else {
+                    self.draw_button(stdout, 43, y + 1, "RESTART", Color::Blue, Action::Restart)?;
+                    self.draw_button(stdout, 57, y + 1, "QUIT", Color::DarkGrey, Action::Quit)?;
+                }
             }
         }
 
@@ -605,10 +619,21 @@ impl Ui {
         } = game.phase()
         {
             let (fg, bg, bold) = offer_amount_style(prize_cents);
-            let result = if accepted_offer_cents.is_some() {
-                format!("最终奖金: {} (接受报价)", format_money(prize_cents))
+            let reveal_hint = if has_hidden_finished_cases(game) {
+                " | A 揭示全部"
             } else {
-                format!("最终奖金: {} (保留自己的箱子)", format_money(prize_cents))
+                " | 全部已揭示"
+            };
+            let result = if accepted_offer_cents.is_some() {
+                format!(
+                    "最终奖金: {} (接受报价){reveal_hint}",
+                    format_money(prize_cents)
+                )
+            } else {
+                format!(
+                    "最终奖金: {} (保留自己的箱子){reveal_hint}",
+                    format_money(prize_cents)
+                )
             };
             draw_cached_line(
                 stdout,
@@ -692,6 +717,12 @@ fn handle_key(key: KeyEvent, game: &mut Game, input: &mut String) -> bool {
             game.reject_offer();
             input.clear();
         }
+        KeyCode::Char('a') | KeyCode::Char('A')
+            if matches!(game.phase(), GamePhase::Finished { .. }) =>
+        {
+            game.reveal_all_cases();
+            input.clear();
+        }
         KeyCode::Char(ch) if ch.is_ascii_digit() && accepts_case_input(game) => {
             if input.len() < 2 {
                 input.push(ch);
@@ -723,6 +754,7 @@ fn handle_mouse(mouse: MouseEvent, ui: &Ui, game: &mut Game, input: &mut String)
         }
         Action::Deal => game.accept_offer(),
         Action::NoDeal => game.reject_offer(),
+        Action::RevealAll => game.reveal_all_cases(),
         Action::Restart => {
             *game = Game::new();
             input.clear();
@@ -738,6 +770,14 @@ fn accepts_case_input(game: &Game) -> bool {
         game.phase(),
         GamePhase::ChoosingPlayerCase | GamePhase::OpeningCases
     )
+}
+
+fn has_hidden_finished_cases(game: &Game) -> bool {
+    matches!(game.phase(), GamePhase::Finished { .. })
+        && game
+            .cases()
+            .iter()
+            .any(|case| matches!(case.state, CaseState::Available | CaseState::Player))
 }
 
 fn submit_case_input(game: &mut Game, input: &mut String) {
@@ -800,7 +840,27 @@ fn draw_case(
         CaseState::Player => (Color::Black, Color::Yellow, format!("MY {:02}", case.id)),
         CaseState::Opened => {
             let (fg, bg, _) = opened_amount_style(case.amount_cents);
-            (fg, bg, format_compact_money(case.amount_cents))
+            (
+                fg,
+                bg,
+                format!("O {}", format_compact_money(case.amount_cents)),
+            )
+        }
+        CaseState::RevealedUnopened => {
+            let (fg, bg, _) = revealed_unopened_style(case.amount_cents);
+            (
+                fg,
+                bg,
+                format!("U {}", format_compact_money(case.amount_cents)),
+            )
+        }
+        CaseState::RevealedPlayer => {
+            let (fg, bg, _) = revealed_player_style(case.amount_cents);
+            (
+                fg,
+                bg,
+                format!("MY {}", format_compact_money(case.amount_cents)),
+            )
         }
     };
 
@@ -865,6 +925,23 @@ fn opened_amount_style(amount_cents: u64) -> (Color, Color, bool) {
         MoneyBand::Large => (Color::Black, Color::DarkYellow, true),
         MoneyBand::Medium => (Color::Yellow, Color::Black, false),
         _ => (Color::DarkGrey, Color::Black, false),
+    }
+}
+
+fn revealed_unopened_style(amount_cents: u64) -> (Color, Color, bool) {
+    match money_band(amount_cents) {
+        MoneyBand::Jackpot => (Color::White, Color::DarkMagenta, true),
+        MoneyBand::Large => (Color::Black, Color::Green, true),
+        MoneyBand::Medium => (Color::Yellow, Color::DarkGrey, false),
+        _ => (Color::White, Color::DarkGrey, false),
+    }
+}
+
+fn revealed_player_style(amount_cents: u64) -> (Color, Color, bool) {
+    match money_band(amount_cents) {
+        MoneyBand::Jackpot => (Color::White, Color::DarkMagenta, true),
+        MoneyBand::Large => (Color::Black, Color::Green, true),
+        _ => (Color::Black, Color::Yellow, true),
     }
 }
 

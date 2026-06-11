@@ -13,6 +13,8 @@
 - Keep `BeginSynchronizedUpdate` / `EndSynchronizedUpdate` around a frame.
 - Prefer cached line/case rendering for dynamic areas to avoid flicker.
 - Keep keyboard controls working even when mouse support changes.
+- After game end, keep hidden cases hidden until the player chooses `REVEAL ALL` / `A`.
+- Once revealed, distinguish `O` opened during play, `U` unopened until the reveal, and `MY` the player's case.
 
 ## Money Rules
 

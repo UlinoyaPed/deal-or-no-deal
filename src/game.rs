@@ -10,6 +10,8 @@ pub enum CaseState {
     Available,
     Player,
     Opened,
+    RevealedUnopened,
+    RevealedPlayer,
 }
 
 #[derive(Clone, Debug)]
@@ -120,7 +122,15 @@ impl Game {
     pub fn max_remaining_cents(&self) -> Option<u64> {
         self.cases
             .iter()
-            .filter(|case| case.state != CaseState::Opened)
+            .filter(|case| {
+                matches!(
+                    case.state,
+                    CaseState::Available
+                        | CaseState::Player
+                        | CaseState::RevealedUnopened
+                        | CaseState::RevealedPlayer
+                )
+            })
             .map(|case| case.amount_cents)
             .max()
     }
@@ -128,7 +138,15 @@ impl Game {
     pub fn big_prizes_remaining(&self) -> usize {
         self.cases
             .iter()
-            .filter(|case| case.state != CaseState::Opened && case.amount_cents >= BIG_PRIZE_CENTS)
+            .filter(|case| {
+                matches!(
+                    case.state,
+                    CaseState::Available
+                        | CaseState::Player
+                        | CaseState::RevealedUnopened
+                        | CaseState::RevealedPlayer
+                ) && case.amount_cents >= BIG_PRIZE_CENTS
+            })
             .count()
     }
 
@@ -150,7 +168,7 @@ impl Game {
     pub fn player_case(&self) -> Option<&Case> {
         self.cases
             .iter()
-            .find(|case| case.state == CaseState::Player)
+            .find(|case| matches!(case.state, CaseState::Player | CaseState::RevealedPlayer))
     }
 
     pub fn select_case(&mut self, case_id: usize) {
@@ -161,9 +179,28 @@ impl Game {
                 self.message = "先决定 Deal 或 No Deal，再继续开箱。".to_string();
             }
             GamePhase::Finished { .. } => {
-                self.message = "游戏已经结束；按 R 可以重新开始。".to_string();
+                self.message = "游戏已经结束；按 A 可以揭示所有箱子，按 R 重新开始。".to_string();
             }
         }
+    }
+
+    pub fn reveal_all_cases(&mut self) {
+        if !matches!(self.phase, GamePhase::Finished { .. }) {
+            self.message = "游戏结束后才能揭示所有箱子。".to_string();
+            return;
+        }
+
+        for case in &mut self.cases {
+            case.state = match case.state {
+                CaseState::Available => CaseState::RevealedUnopened,
+                CaseState::Player => CaseState::RevealedPlayer,
+                state => state,
+            };
+        }
+
+        self.message =
+            "所有箱子已揭示：OPENED 是游戏中打开过的箱子，UNOPEN 是结局后揭示的未开箱子。"
+                .to_string();
     }
 
     pub fn accept_offer(&mut self) {
@@ -254,6 +291,10 @@ impl Game {
                 self.message = "这个箱子已经打开过了。".to_string();
                 Err(())
             }
+            CaseState::RevealedUnopened | CaseState::RevealedPlayer => {
+                self.message = "这个箱子已经在结局后揭示了。".to_string();
+                Err(())
+            }
         }
     }
 
@@ -280,7 +321,15 @@ impl Game {
     fn remaining_total_and_count(&self) -> (u64, usize) {
         self.cases
             .iter()
-            .filter(|case| case.state != CaseState::Opened)
+            .filter(|case| {
+                matches!(
+                    case.state,
+                    CaseState::Available
+                        | CaseState::Player
+                        | CaseState::RevealedUnopened
+                        | CaseState::RevealedPlayer
+                )
+            })
             .fold((0, 0), |(total, count), case| {
                 (total + case.amount_cents, count + 1)
             })
@@ -364,6 +413,23 @@ mod tests {
         assert_eq!(game.round_number(), 2);
         assert_eq!(game.remaining_to_open(), 5);
         assert_eq!(game.phase(), GamePhase::OpeningCases);
+    }
+
+    #[test]
+    fn reveal_all_after_finish_distinguishes_opened_and_unopened_cases() {
+        let mut game = predictable_game();
+
+        game.select_case(1);
+        for case_id in 2..=7 {
+            game.select_case(case_id);
+        }
+        game.accept_offer();
+        game.reveal_all_cases();
+
+        assert_eq!(game.cases()[0].state, CaseState::RevealedPlayer);
+        assert_eq!(game.cases()[1].state, CaseState::Opened);
+        assert_eq!(game.cases()[7].state, CaseState::RevealedUnopened);
+        assert!(game.message().contains("UNOPEN"));
     }
 
     #[test]
